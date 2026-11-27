@@ -22,10 +22,13 @@ public static class InventoryPatches
 
     private static bool IsItemFromQueue(this ItemDrop.ItemData item)
     {
-        if (ItemsAddedQueue.Any(x => x.Key.Equals(item)))
+        foreach (var entry in ItemsAddedQueue)
         {
-            AdventureBackpacks.Log.Debug($"Item {item.m_shared.m_name} Found!");
-            return true;
+            if (entry.Key.Equals(item))
+            {
+                AdventureBackpacks.Log.Debug($"Item {item.m_shared.m_name} Found!");
+                return true;
+            }
         }
         AdventureBackpacks.Log.Debug($"Item Not Found!");
         return false;
@@ -35,7 +38,7 @@ public static class InventoryPatches
     {
         while (ItemsAddedQueue.Count > 0 && DateTime.Now.Subtract(ItemsAddedQueue.Peek().Value).TotalSeconds > 0.5)
         {
-            AdventureBackpacks.Log.Debug($"Process Cache Removing {ItemsAddedQueue.Peek().Key.m_shared.m_name} for Date {ItemsAddedQueue.Peek().Value} with a difference of {DateTime.Now.Subtract(ItemsAddedQueue.Peek().Value).TotalSeconds} total seconds.");
+            AdventureBackpacks.Log.Debug($"Process Cache Removing {ItemsAddedQueue.Peek().Key.m_shared.m_name} for Date {ItemsAddedQueue.Peek().Value.ToString()} with a difference of {DateTime.Now.Subtract(ItemsAddedQueue.Peek().Value).TotalSeconds.ToString()} total seconds.");
             ItemsAddedQueue.Dequeue();
         }
     }
@@ -52,7 +55,7 @@ public static class InventoryPatches
             // If the inventory changed belongs to a backpack...
             if (__instance.IsBackPackInventory())
             {
-                AdventureBackpacks.Log.Debug($"#### Patch Inventory Changed: {__instance.m_name} (HashCode: {__instance.GetHashCode()}, Slots: {__instance.m_inventory.Count})");
+                AdventureBackpacks.Log.Debug($"#### Patch Inventory Changed: {__instance.m_name} (HashCode: {__instance.GetHashCode().ToString()}, Slots: {__instance.m_inventory.Count.ToString()})");
 
                 if (player.IsBackpackEquipped())
                 {
@@ -62,14 +65,14 @@ public static class InventoryPatches
                         var bpInventory = backpack.GetInventory();
                         AdventureBackpacks.Log.Debug($"########################################");
                         AdventureBackpacks.Log.Debug($"####       Inventory.Changed       #####");
-                        AdventureBackpacks.Log.Debug($"Changed Inventory: {__instance.m_name} (HashCode: {__instance.GetHashCode()})");
+                        AdventureBackpacks.Log.Debug($"Changed Inventory: {__instance.m_name} (HashCode: {__instance.GetHashCode().ToString()})");
                         AdventureBackpacks.Log.Debug($"Backpack Item: {backpack.Item?.m_shared?.m_name}");
-                        AdventureBackpacks.Log.Debug($"Backpack Inventory: {bpInventory?.m_name} (HashCode: {bpInventory?.GetHashCode()})");
+                        AdventureBackpacks.Log.Debug($"Backpack Inventory: {bpInventory?.m_name} (HashCode: {bpInventory?.GetHashCode().ToString()})");
                         AdventureBackpacks.Log.Debug($"########################################");
 
                         if (bpInventory == __instance)
                         {
-                            AdventureBackpacks.Log.Debug($"#### Before Save BackpackComponent Inventory Count: {bpInventory.m_inventory.Count}");
+                            AdventureBackpacks.Log.Debug($"#### Before Save BackpackComponent Inventory Count: {bpInventory.m_inventory.Count.ToString()}");
                             if (backpack.IsLoadingInventory)
                             {
                                 AdventureBackpacks.Log.Debug($"Bypassing Save - Inventory Is Loading ----->");
@@ -78,7 +81,7 @@ public static class InventoryPatches
                             {
                                 backpack.Save(__instance);
                             }
-                            AdventureBackpacks.Log.Debug($"#### After Save BackpackComponent Inventory Count: {bpInventory.m_inventory.Count}");
+                            AdventureBackpacks.Log.Debug($"#### After Save BackpackComponent Inventory Count: {bpInventory.m_inventory.Count.ToString()}");
                         }
                         else
                         {
@@ -92,7 +95,18 @@ public static class InventoryPatches
                             else
                             {
                                 var allItems = player.GetInventory()?.GetAllItems();
-                                var matchingBackpack = allItems?.FirstOrDefault(i => i.IsBackpack() && i.GetBackpackComponent()?.GetInventory() == __instance);
+                                ItemDrop.ItemData matchingBackpack = null;
+                                if (allItems != null)
+                                {
+                                    foreach (var item in allItems)
+                                    {
+                                        if (item.IsBackpack() && item.GetBackpackComponent()?.GetInventory() == __instance)
+                                        {
+                                            matchingBackpack = item;
+                                            break;
+                                        }
+                                    }
+                                }
                                 if (matchingBackpack != null)
                                 {
                                     var comp = matchingBackpack.GetBackpackComponent();

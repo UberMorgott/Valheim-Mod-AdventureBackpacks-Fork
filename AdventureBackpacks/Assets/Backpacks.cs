@@ -45,8 +45,15 @@ namespace AdventureBackpacks.Assets
             if (name.IsNullOrWhiteSpace())
                 return false;
 
-            backpack = BackpackFactory.BackpackItems.FirstOrDefault(x => x.ItemName.Equals(name, StringComparison.Ordinal));
-            return backpack != null;
+            foreach (var item in BackpackFactory.BackpackItems)
+            {
+                if (item.ItemName.Equals(name, StringComparison.Ordinal))
+                {
+                    backpack = item;
+                    return true;
+                }
+            }
+            return false;
         }
 
         public static void UpdateItemDataConfigValues(object sender, EventArgs e)
@@ -106,7 +113,7 @@ namespace AdventureBackpacks.Assets
         public static Inventory NewInventoryInstance(string name, int itemMQuality = 1)
         {
             Inventory newInventory = null;
-            var uiInventoryName = $"{name} $adventurebackpacks_level {itemMQuality}";
+            var uiInventoryName = $"{name} $adventurebackpacks_level {itemMQuality.ToString()}";
 
             if (!TryGetBackpackItemByName(name, out var backpack))
                 return null;
@@ -144,7 +151,7 @@ namespace AdventureBackpacks.Assets
                     break;
 
                 var callingMethod = stackTrace.GetFrame(i)?.GetMethod();
-                AdventureBackpacks.Log.Debug($"[{i}]Called by: {callingMethod?.DeclaringType?.FullName}.{callingMethod?.Name}");
+                AdventureBackpacks.Log.Debug($"[{i.ToString()}]Called by: {callingMethod?.DeclaringType?.FullName}.{callingMethod?.Name}");
             }
 
             if (!currentBackpack.TryGetBackpackItem(out var backpackDefinition)) return;
@@ -152,7 +159,7 @@ namespace AdventureBackpacks.Assets
             if (!backpackDefinition.BackpackSize.TryGetValue(currentBackpack.m_quality, out var vectorConfig))
             {
                 AdventureBackpacks.Log.Warning(
-                    $"Backpack '{currentBackpack.m_shared.m_name}' has unexpected quality '{currentBackpack.m_quality}'. " +
+                    $"Backpack '{currentBackpack.m_shared.m_name}' has unexpected quality '{currentBackpack.m_quality.ToString()}'. " +
                     "Falling back to quality 1.");
 
                 // pick a sensible default
@@ -164,7 +171,7 @@ namespace AdventureBackpacks.Assets
             var targetWidth = (int)Math.Floor(vectorSize.x);
             var targetHeight = (int)Math.Floor(vectorSize.y);
             var backpackSize = targetWidth * targetHeight;
-            AdventureBackpacks.Log.Debug($"[{currentBackpack.m_shared.m_name}]### Backpack Slot Size: {backpackSize}");
+            AdventureBackpacks.Log.Debug($"[{currentBackpack.m_shared.m_name}]### Backpack Slot Size: {backpackSize.ToString()}");
 
             var backpackItem = currentBackpack.GetOrCreateBackpackComponent();
             // Already resizing this backpack: the MoveAll below raises Inventory.Changed -> UpdateTotalWeight ->
@@ -180,16 +187,16 @@ namespace AdventureBackpacks.Assets
                 return;
             }
 
-            AdventureBackpacks.Log.Debug($"[{currentBackpack.m_shared.m_name}]### Current Inventory Dimensions: {currentInventory.m_width}x{currentInventory.m_height}, Slot Count: {currentInventory.m_inventory.Count}");
+            AdventureBackpacks.Log.Debug($"[{currentBackpack.m_shared.m_name}]### Current Inventory Dimensions: {currentInventory.m_width.ToString()}x{currentInventory.m_height.ToString()}, Slot Count: {currentInventory.m_inventory.Count.ToString()}");
 
             if (currentInventory.m_width != targetWidth || currentInventory.m_height != targetHeight)
             {
-                AdventureBackpacks.Log.Debug($"[{currentBackpack.m_shared.m_name}] Resizing backpack inventory from ({currentInventory.m_width}x{currentInventory.m_height}) to ({targetWidth}x{targetHeight})");
+                AdventureBackpacks.Log.Debug($"[{currentBackpack.m_shared.m_name}] Resizing backpack inventory from ({currentInventory.m_width.ToString()}x{currentInventory.m_height.ToString()}) to ({targetWidth.ToString()}x{targetHeight.ToString()})");
 
                 if (backpackSize < currentInventory.m_inventory.Count)
                 {
                     var diff = currentInventory.m_inventory.Count - backpackSize;
-                    AdventureBackpacks.Log.Debug($"[{currentBackpack.m_shared.m_name}]### I need to YEET {diff} items");
+                    AdventureBackpacks.Log.Debug($"[{currentBackpack.m_shared.m_name}]### I need to YEET {diff.ToString()} items");
                     PerformYardSale(player, backpackItem.Item, true, diff);
                 }
 
@@ -251,7 +258,7 @@ namespace AdventureBackpacks.Assets
                             backpack.YardSaleTimer = new System.Timers.Timer(timeInterval);
                             backpack.YardSaleTimer.AutoReset = false;
                             backpack.YardSaleTimer.Enabled = false;
-                            backpack.YardSaleTimer.Elapsed += (sender, e) => YardSaleEvent(backpack);
+                            backpack.YardSaleTimer.Elapsed += OnYardSaleTimerElapsed;
                             backpack.YardSaleTimer.Start();
                             break;
                     }
@@ -290,8 +297,8 @@ namespace AdventureBackpacks.Assets
                 if (backpack.IsEmptyingBackpack)
                     return;
 
-                AdventureBackpacks.Log.Debug($"[{itemData.m_shared.m_name}]Number of Items: {numberItems}");
-                AdventureBackpacks.Log.Debug($"[{itemData.m_shared.m_name}]Inventory Count: {inventory.m_inventory.Count}");
+                AdventureBackpacks.Log.Debug($"[{itemData.m_shared.m_name}]Number of Items: {numberItems.ToString()}");
+                AdventureBackpacks.Log.Debug($"[{itemData.m_shared.m_name}]Inventory Count: {inventory.m_inventory.Count.ToString()}");
 
                 backpack.IsEmptyingBackpack = true;
                 try
@@ -329,11 +336,11 @@ namespace AdventureBackpacks.Assets
                             var item = inventory.m_inventory[0]; // safe because of Count check
 
                             var amount = inventory.CountItems(item.m_shared.m_name, -1);
-                            AdventureBackpacks.Log.Debug($"[{itemData.m_shared.m_name}] Number of {item.m_shared.m_name}: {amount}");
-                            AdventureBackpacks.Log.Debug($"[{itemData.m_shared.m_name}] Stack Size of {item.m_shared.m_name}: {item.m_stack}");
+                            AdventureBackpacks.Log.Debug($"[{itemData.m_shared.m_name}] Number of {item.m_shared.m_name}: {amount.ToString()}");
+                            AdventureBackpacks.Log.Debug($"[{itemData.m_shared.m_name}] Stack Size of {item.m_shared.m_name}: {item.m_stack.ToString()}");
 
                             var dropAmount = amount > item.m_stack ? item.m_stack : amount;
-                            AdventureBackpacks.Log.Debug($"[{itemData.m_shared.m_name}] Drop Amount: {dropAmount}");
+                            AdventureBackpacks.Log.Debug($"[{itemData.m_shared.m_name}] Drop Amount: {dropAmount.ToString()}");
 
                             var totalBefore = inventory.CountItems(item.m_shared.m_name, -1);
                             mLocalPlayer.DropItem(inventory, item, dropAmount);
@@ -346,7 +353,7 @@ namespace AdventureBackpacks.Assets
                             dropped++;
                         }
                     }
-                    AdventureBackpacks.Log.Debug($"[{itemData.m_shared.m_name}] Inventory Count (end): {inventory.m_inventory.Count}");
+                    AdventureBackpacks.Log.Debug($"[{itemData.m_shared.m_name}] Inventory Count (end): {inventory.m_inventory.Count.ToString()}");
                 }
                 finally
                 {
@@ -385,9 +392,9 @@ namespace AdventureBackpacks.Assets
             return true;
         }
 
-        private static void YardSaleEvent(BackpackItem backpack)
+        private static void OnYardSaleTimerElapsed(object sender, System.Timers.ElapsedEventArgs e)
         {
-            backpack.YardSaleTimer.Stop();
+            (sender as System.Timers.Timer)?.Stop();
             AdventureBackpacks.PerformYardSale = true;
         }
 
@@ -404,9 +411,9 @@ namespace AdventureBackpacks.Assets
             var backpackQuality = itemData.m_quality;
 
             var statusEffect = ScriptableObject.CreateInstance<SE_Stats>();
-            statusEffect.name = $"SE_{backpackName}_{backpackQuality}";
+            statusEffect.name = $"SE_{backpackName}_{backpackQuality.ToString()}";
 
-            var defaultStatusName = $"{backpackName} $adventurebackpacks_level {backpackQuality} $adventurebackpacks_effect";
+            var defaultStatusName = $"{backpackName} $adventurebackpacks_level {backpackQuality.ToString()} $adventurebackpacks_effect";
 
 
             if (backpack.ShowBackpackStatusEffect.Value)

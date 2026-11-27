@@ -26,7 +26,7 @@ public class Demister : EffectsBase
             return;
 
         var player = Player.m_localPlayer;
-        if ((player.m_currentBiome.Equals(Heightmap.Biome.Mistlands) && WisplightBiomeLogic.Value) || !WisplightBiomeLogic.Value)
+        if ((player.m_currentBiome == Heightmap.Biome.Mistlands && WisplightBiomeLogic.Value) || !WisplightBiomeLogic.Value)
         {
             if (Player.m_localPlayer.IsBackpackEquipped())
             {

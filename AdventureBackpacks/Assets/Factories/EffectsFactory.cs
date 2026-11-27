@@ -57,7 +57,11 @@ public class EffectsFactory : FactoryBase
     }
     public static void RegisterExternalEffect(ABAPI.EffectDefinition effectDefinition)
     {
-        if (_externalEffects.Any(x => x.EffectName.Equals(effectDefinition.EffectName, StringComparison.Ordinal))) return;
+        foreach (var existing in _externalEffects)
+        {
+            if (existing.EffectName.Equals(effectDefinition.EffectName, StringComparison.Ordinal))
+                return;
+        }
 
         var externalEffect = new ExternalEffect(effectDefinition);
         _externalEffects.Add(externalEffect);

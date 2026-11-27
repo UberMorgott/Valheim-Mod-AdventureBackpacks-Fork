@@ -107,7 +107,7 @@ public static class ContainerPatches
 
             CodeInstruction LogMessage(CodeInstruction instruction)
             {
-                AdventureBackpacks.Log.Debug($"IL_{counter}: Opcode: {instruction.opcode} Operand: {instruction.operand}");
+                AdventureBackpacks.Log.Debug($"IL_{counter.ToString()}: Opcode: {instruction.opcode.Name} Operand: {instruction.operand}");
                 return instruction;
             }
 

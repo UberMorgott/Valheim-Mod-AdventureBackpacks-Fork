@@ -87,7 +87,7 @@ namespace AdventureBackpacks.Components
 
         public string Serialize()
         {
-            _log.Debug($"[Serialize() - {Item.m_shared.m_name}-Q{Item.m_quality}] Starting..");
+            _log.Debug($"[Serialize() - {Item.m_shared.m_name}-Q{Item.m_quality.ToString()}] Starting..");
             // Store the Inventory as a ZPackage
             ZPackage pkg = new ZPackage();
 
@@ -98,7 +98,7 @@ namespace AdventureBackpacks.Components
 
             string data = pkg.GetBase64();
             Value = data;
-            _log.Debug($"[Serialize() - {Item.m_shared.m_name}-Q{Item.m_quality}] Value = {Value}");
+            _log.Debug($"[Serialize() - {Item.m_shared.m_name}-Q{Item.m_quality.ToString()}] Value = {Value}");
 
             // Return the data to be deserialized in the method below
             return data;
@@ -107,7 +107,7 @@ namespace AdventureBackpacks.Components
         // This code is run on game start for objects with a BackpackComponent, and it converts the inventory info from string format (ZPackage) to object format (Inventory) so the game can use it.
         public void Deserialize(string data)
         {
-            _log.Debug($"[Deserialize() - {Item.m_shared.m_name}-Q{Item.m_quality}] Starting..");
+            _log.Debug($"[Deserialize() - {Item.m_shared.m_name}-Q{Item.m_quality.ToString()}] Starting..");
             try
             {
                 // Reuse the live instance when its dimensions still match, so references held by the
@@ -122,16 +122,16 @@ namespace AdventureBackpacks.Components
                 else
                     _backpackInventory.m_inventory.Clear();
 
-                _log.Debug($"[Deserialize() - {Item.m_shared.m_name}-Q{Item.m_quality}] Value Before = {Value}");
+                _log.Debug($"[Deserialize() - {Item.m_shared.m_name}-Q{Item.m_quality.ToString()}] Value Before = {Value}");
                 Value = data;
-                _log.Debug($"[Deserialize() - {Item.m_shared.m_name}-Q{Item.m_quality}] Value After = {Value}");
+                _log.Debug($"[Deserialize() - {Item.m_shared.m_name}-Q{Item.m_quality.ToString()}] Value After = {Value}");
 
                 // Deserialising saved inventory data and storing it into the Inventory instance.
                 ZPackage pkg = new ZPackage(data);
-                _log.Debug($"[Deserialize() - {Item.m_shared.m_name}-Q{Item.m_quality}] Inventory Count Before Load: {_backpackInventory.m_inventory.Count}");
+                _log.Debug($"[Deserialize() - {Item.m_shared.m_name}-Q{Item.m_quality.ToString()}] Inventory Count Before Load: {_backpackInventory.m_inventory.Count.ToString()}");
                 _backpackInventory.Load(pkg);
 
-                _log.Debug($"[Deserialize() - {Item.m_shared.m_name}-Q{Item.m_quality}] Inventory Count After Load: {_backpackInventory.m_inventory.Count}");
+                _log.Debug($"[Deserialize() - {Item.m_shared.m_name}-Q{Item.m_quality.ToString()}] Inventory Count After Load: {_backpackInventory.m_inventory.Count.ToString()}");
 
                 SyncContainerInventory();
 
@@ -147,7 +147,7 @@ namespace AdventureBackpacks.Components
         public void FirstLoad()
         {
             var name = Item.m_shared.m_name;
-            _log.Debug($"[FirstLoad - {Item.m_shared.m_name}-Q{Item.m_quality}] {name}");
+            _log.Debug($"[FirstLoad - {Item.m_shared.m_name}-Q{Item.m_quality.ToString()}] {name}");
 
             // Check whether the item created is of a type contained in backpackTypes
             if (Backpacks.BackpackTypes.Contains(name))
@@ -164,7 +164,7 @@ namespace AdventureBackpacks.Components
                 }
                 else if (_backpackInventory == null)
                 {
-                    _log.Debug($"[FirstLoad - {Item.m_shared.m_name}-Q{Item.m_quality}] Backpack null, creating...");
+                    _log.Debug($"[FirstLoad - {Item.m_shared.m_name}-Q{Item.m_quality.ToString()}] Backpack null, creating...");
                     _backpackInventory = Backpacks.NewInventoryInstance(name, Item.m_quality);
                     Serialize();
 
@@ -176,19 +176,19 @@ namespace AdventureBackpacks.Components
 
         public void Load()
         {
-            _log.Debug($"[Load - {Item.m_shared.m_name}-Q{Item.m_quality}] Starting");
+            _log.Debug($"[Load - {Item.m_shared.m_name}-Q{Item.m_quality.ToString()}] Starting");
             IsLoadingInventory = true;
 
             if (!string.IsNullOrEmpty(Value))
             {
-                _log.Debug($"[Load - {Item.m_shared.m_name}-Q{Item.m_quality}] Value = {Value}");
+                _log.Debug($"[Load - {Item.m_shared.m_name}-Q{Item.m_quality.ToString()}] Value = {Value}");
                 Deserialize(Value);
             }
             else
             {
                 if (_backpackInventory == null)
                 {
-                    _log.Debug($"[Load - {Item.m_shared.m_name}-Q{Item.m_quality}] Backpack null, creating...");
+                    _log.Debug($"[Load - {Item.m_shared.m_name}-Q{Item.m_quality.ToString()}] Backpack null, creating...");
                     var name = Item.m_shared.m_name;
                     _backpackInventory = Backpacks.NewInventoryInstance(name, Item.m_quality);
                 }
@@ -209,21 +209,21 @@ namespace AdventureBackpacks.Components
                 return;
             }
 
-            _log.Debug($"[Save() - {Item.m_shared.m_name}-Q{Item.m_quality}] Starting Value = {Value}");
-            _log.Debug($"[Save() - {Item.m_shared.m_name}-Q{Item.m_quality}] Starting backpack count {_backpackInventory.m_inventory.Count}");
+            _log.Debug($"[Save() - {Item.m_shared.m_name}-Q{Item.m_quality.ToString()}] Starting Value = {Value}");
+            _log.Debug($"[Save() - {Item.m_shared.m_name}-Q{Item.m_quality.ToString()}] Starting backpack count {_backpackInventory.m_inventory.Count.ToString()}");
             Value = Serialize();
-            _log.Debug($"[Save() - {Item.m_shared.m_name}-Q{Item.m_quality}] Ending backpack count {_backpackInventory.m_inventory.Count}");
+            _log.Debug($"[Save() - {Item.m_shared.m_name}-Q{Item.m_quality.ToString()}] Ending backpack count {_backpackInventory.m_inventory.Count.ToString()}");
         }
 
         public void Save(Inventory backpack)
         {
             if (backpack == null)
             {
-                _log.Warning($"[Save(Inventory) - {Item.m_shared.m_name}-Q{Item.m_quality}] Ignoring save: inventory argument was null.");
+                _log.Warning($"[Save(Inventory) - {Item.m_shared.m_name}-Q{Item.m_quality.ToString()}] Ignoring save: inventory argument was null.");
                 return;
             }
 
-            _log.Debug($"[Save(Inventory) - {Item.m_shared.m_name}-Q{Item.m_quality}] Starting backpack count {backpack.m_inventory.Count}");
+            _log.Debug($"[Save(Inventory) - {Item.m_shared.m_name}-Q{Item.m_quality.ToString()}] Starting backpack count {backpack.m_inventory.Count.ToString()}");
             _backpackInventory = backpack;
             Save();
         }

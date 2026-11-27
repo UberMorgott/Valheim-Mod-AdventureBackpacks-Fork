@@ -58,7 +58,6 @@ namespace AdventureBackpacks
         private static AdventureBackpacks _instance;
         private static ConfigRegistry _config;
         private static ModLogger _log;
-        private Harmony _harmony;
 
 
         [UsedImplicitly]
@@ -87,12 +86,12 @@ namespace AdventureBackpacks
 
             //Patch Harmony one class at a time: a single stale target must not abort Awake and
             //silently disable every other patch in the mod.
-            _harmony = new Harmony(Info.Metadata.GUID);
+            var harmony = new Harmony(Info.Metadata.GUID);
             foreach (var patchClass in AccessTools.GetTypesFromAssembly(Assembly.GetExecutingAssembly()))
             {
                 try
                 {
-                    _harmony.CreateClassProcessor(patchClass).Patch();
+                    harmony.CreateClassProcessor(patchClass).Patch();
                 }
                 catch (Exception e)
                 {
@@ -113,7 +112,7 @@ namespace AdventureBackpacks
 
             if (Chainloader.PluginInfos.ContainsKey("com.maxsch.valheim.contentswithin"))
             {
-                ContentsWithin.Awake(_harmony, "com.maxsch.valheim.contentswithin");
+                ContentsWithin.Awake(harmony, "com.maxsch.valheim.contentswithin");
             }
 
             // EQS is detected lazily on the first Player.Awake: a BepInDependency edge here would

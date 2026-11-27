@@ -105,9 +105,22 @@ namespace AdventureBackpacks.Configuration
             if (string.IsNullOrEmpty(text) || _localization == null)
                 return text;
 
+            var match = LocalizationToken.Match(text);
+            if (!match.Success)
+                return text;
+
             var english = _localization.GetTranslations("English");
-            return LocalizationToken.Replace(text, token =>
-                english.TryGetValue(token.Value.Substring(1), out var translated) ? translated : token.Value);
+            var sb = new System.Text.StringBuilder(text.Length);
+            var lastIndex = 0;
+            for (; match.Success; match = match.NextMatch())
+            {
+                sb.Append(text, lastIndex, match.Index - lastIndex);
+                var token = match.Value;
+                sb.Append(english.TryGetValue(token.Substring(1), out var translated) ? translated : token);
+                lastIndex = match.Index + match.Length;
+            }
+            sb.Append(text, lastIndex, text.Length - lastIndex);
+            return sb.ToString();
         }
 
         // Edits made to the .cfg file while the game runs are loaded without a restart.

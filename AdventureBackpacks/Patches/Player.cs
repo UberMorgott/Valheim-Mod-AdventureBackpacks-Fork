@@ -93,8 +93,17 @@ public class PlayerPatches
         if (num > 0 && resource.m_resItem.m_itemData.IsEquipable())
         {
             var equippedItems = player.GetInventory()?.GetEquippedItems();
-            if (equippedItems != null && equippedItems.Any(x => x?.m_shared != null && x.m_shared.m_name == itemName))
-                num -= 1;
+            if (equippedItems != null)
+            {
+                foreach (var item in equippedItems)
+                {
+                    if (item?.m_shared != null && item.m_shared.m_name == itemName)
+                    {
+                        num -= 1;
+                        break;
+                    }
+                }
+            }
         }
 
         return num + CraftFromBackpack.GetBackpackItemCount(player, itemName);
@@ -193,8 +202,21 @@ public class PlayerPatches
                         continue;
 
                     var items = backpackInventory.GetAllItems();
-                    var match = items.FirstOrDefault(x => x?.m_shared != null && x.m_shared.m_name == name && x.m_quality == quality && x.m_stack >= needed)
-                                ?? items.FirstOrDefault(x => x?.m_shared != null && x.m_shared.m_name == name && x.m_quality == quality);
+                    ItemDrop.ItemData match = null;
+                    ItemDrop.ItemData fallback = null;
+                    foreach (var item in items)
+                    {
+                        if (item?.m_shared != null && item.m_shared.m_name == name && item.m_quality == quality)
+                        {
+                            if (item.m_stack >= needed)
+                            {
+                                match = item;
+                                break;
+                            }
+                            fallback ??= item;
+                        }
+                    }
+                    match ??= fallback;
                     if (match == null)
                         continue;
 

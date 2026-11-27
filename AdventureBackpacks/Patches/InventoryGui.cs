@@ -236,6 +236,8 @@ internal static class InventoryGuiPatches
         {
 
             var instrs = instructions.ToList();
+            var output = new List<CodeInstruction>(instrs.Count + 16);
+            var skipBranchPositions = new List<int>();
             var counter = 0;
 
             var patchedHideBackpackMethod = false;
@@ -243,13 +245,13 @@ internal static class InventoryGuiPatches
             var patchedDetectInputHideMethod = false;
             var patchedDetectInputShowMethod = false;
 
-            CodeInstruction LogMessage(CodeInstruction instruction)
+            static CodeInstruction LogMessage(CodeInstruction instruction, int instructionIndex)
             {
-                AdventureBackpacks.Log.Debug($"IL_{counter}: Opcode: {instruction.opcode} Operand: {instruction.operand}");
+                AdventureBackpacks.Log.Debug($"IL_{instructionIndex.ToString()}: Opcode: {instruction.opcode.Name} Operand: {instruction.operand}");
                 return instruction;
             }
 
-            CodeInstruction FindInstructionWithLabel(List<CodeInstruction> codeInstructions, int index, Label label)
+            static CodeInstruction FindInstructionWithLabel(List<CodeInstruction> codeInstructions, int index, Label label)
             {
                 if (index >= codeInstructions.Count)
                     return null;
@@ -260,7 +262,19 @@ internal static class InventoryGuiPatches
                 return FindInstructionWithLabel(codeInstructions, index + 1, label);
             }
 
-            CodeInstruction CreateLdlocFromStloc(CodeInstruction stloc)
+            static bool HasJoyButtonYBefore(List<CodeInstruction> codeInstructions, int index)
+            {
+                var start = Math.Max(0, index - 10);
+                var end = start + Math.Min(10, index);
+                for (var j = start; j < end; j++)
+                {
+                    if (codeInstructions[j].opcode == OpCodes.Ldstr && "JoyButtonY".Equals(codeInstructions[j].operand))
+                        return true;
+                }
+                return false;
+            }
+
+            static CodeInstruction CreateLdlocFromStloc(CodeInstruction stloc)
             {
                 if (stloc.opcode == OpCodes.Stloc_0) return new CodeInstruction(OpCodes.Ldloc_0);
                 if (stloc.opcode == OpCodes.Stloc_1) return new CodeInstruction(OpCodes.Ldloc_1);
@@ -270,18 +284,16 @@ internal static class InventoryGuiPatches
                 return new CodeInstruction(OpCodes.Ldloc, stloc.operand);
             }
 
-            CodeInstruction CreateStlocFromStloc(CodeInstruction stloc)
+            static CodeInstruction CreateStlocFromStloc(CodeInstruction stloc)
             {
                 return new CodeInstruction(stloc.opcode, stloc.operand);
             }
 
             var resetButtonStatus = AccessTools.DeclaredMethod(typeof(ZInput), nameof(ZInput.ResetButtonStatus));
-            var menuVisibleMethod = AccessTools.DeclaredMethod(typeof(Menu), nameof(Menu.IsVisible));
             var hideMethod = AccessTools.DeclaredMethod(typeof(InventoryGui), nameof(InventoryGui.Hide));
             var showMethod = AccessTools.DeclaredMethod(typeof(InventoryGui), nameof(InventoryGui.Show));
             var tutorialMethod = AccessTools.DeclaredMethod(typeof(Player), nameof(Player.ShowTutorial));
             var zInputKeyDown = AccessTools.DeclaredMethod(typeof(ZInput), nameof(ZInput.GetKeyDown), new[] { typeof(KeyCode), typeof(bool) });
-            var zInputButtonDown = AccessTools.DeclaredMethod(typeof(ZInput), nameof(ZInput.GetButtonDown), new[] { typeof(string) });
             var hiddenFramesField = AccessTools.DeclaredField(typeof(InventoryGui), nameof(InventoryGui.m_hiddenFrames));
 
             for (int i = 0; i < instrs.Count; ++i)
@@ -297,16 +309,13 @@ internal static class InventoryGuiPatches
                         instrs[i].MoveLabelsTo(ldArgInstruction);
 
                     //Output current Operation
-                    yield return LogMessage(instrs[i]);
-                    counter++;
+                    output.Add(LogMessage(instrs[i], counter++));
 
                     //Patch ldarg_0 this is instance of InventoryGui.
-                    yield return LogMessage(ldArgInstruction);
-                    counter++;
+                    output.Add(LogMessage(ldArgInstruction, counter++));
 
                     //Patch Call Method for Hiding.
-                    yield return LogMessage(new CodeInstruction(OpCodes.Call, AccessTools.DeclaredMethod(typeof(InventoryGuiPatches), nameof(HideBackpack))));
-                    counter++;
+                    output.Add(LogMessage(new CodeInstruction(OpCodes.Call, AccessTools.DeclaredMethod(typeof(InventoryGuiPatches), nameof(HideBackpack))), counter++));
 
                     patchedHideBackpackMethod = true;
 
@@ -327,20 +336,16 @@ internal static class InventoryGuiPatches
                         instrs[i].MoveLabelsTo(localPlayerInstruction);
 
                     //Output current Operation
-                    yield return LogMessage(instrs[i]);
-                    counter++;
+                    output.Add(LogMessage(instrs[i], counter++));
 
                     //Patch ldloc_1 this is localPlayer.
-                    yield return LogMessage(localPlayerInstruction);
-                    counter++;
+                    output.Add(LogMessage(localPlayerInstruction, counter++));
 
                     //InventoryGui Argument.
-                    yield return LogMessage(new CodeInstruction(OpCodes.Ldarg_0));
-                    counter++;
+                    output.Add(LogMessage(new CodeInstruction(OpCodes.Ldarg_0), counter++));
 
                     //Patch Call Method for Hiding.
-                    yield return LogMessage(new CodeInstruction(OpCodes.Call, AccessTools.DeclaredMethod(typeof(InventoryGuiPatches), nameof(ShowBackpack))));
-                    counter++;
+                    output.Add(LogMessage(new CodeInstruction(OpCodes.Call, AccessTools.DeclaredMethod(typeof(InventoryGuiPatches), nameof(ShowBackpack))), counter++));
 
                     patchedShowBackpackMethod = true;
                 }
@@ -348,54 +353,43 @@ internal static class InventoryGuiPatches
                                  && instrs[i].operand.Equals(zInputKeyDown)
                                  && instrs[i - 1].opcode == OpCodes.Ldc_I4_1
                                  && instrs[i - 2].opcode == OpCodes.Ldc_I4_S
-                                 && instrs[i - 2].operand.Equals((sbyte)KeyCode.Escape)
+                                 && instrs[i - 2].operand is sbyte keyCode && keyCode == (sbyte)KeyCode.Escape
                                  && instrs[i + 2].opcode == OpCodes.Ldstr
                                  && instrs[i + 2].operand.Equals("Use"))
                 {
 
                     //1. Output current spot.
-                    yield return LogMessage(instrs[i]);
-                    counter++;
+                    output.Add(LogMessage(instrs[i], counter++));
 
                     //2. Output i + 1 (this is the brtrue).
-                    yield return LogMessage(instrs[i + 1]);
-                    counter++;
+                    output.Add(LogMessage(instrs[i + 1], counter++));
 
                     //3. Grab label from brtrue.
-                    Label originalLabel = (Label)instrs[i + 1].operand;
+                    var originalLabelObj = instrs[i + 1].operand;
+                    Label originalLabel = (Label)originalLabelObj;
 
                     //4. Look ahead and find instruction with label.
                     var instWithLabel = FindInstructionWithLabel(instrs, i + 2, originalLabel);
 
                     if (instWithLabel == null)
                     {
-                        AdventureBackpacks.Log.LogError($"Can't Find Instruction with Label {originalLabel.GetHashCode()}");
+                        AdventureBackpacks.Log.LogError($"Can't Find Instruction with Label {originalLabel.GetHashCode().ToString()}");
                         continue;
                     }
 
                     i++;
 
-                    //5. Generate new label.
-                    var detectHideLabel = ilGenerator.DefineLabel();
+                    //5. Write Player Var
+                    output.Add(LogMessage(new CodeInstruction(OpCodes.Ldloc_1), counter++));
 
-                    //6. Save Label to instruction ahead.
-                    instWithLabel.labels.Add(detectHideLabel);
+                    //6. Write LdArg Var
+                    output.Add(LogMessage(new CodeInstruction(OpCodes.Ldarg_0), counter++));
 
-                    //7. Write Player Var
-                    yield return LogMessage(new CodeInstruction(OpCodes.Ldloc_1));
-                    counter++;
+                    //7. Write Call instruction
+                    output.Add(LogMessage(new CodeInstruction(OpCodes.Call, AccessTools.DeclaredMethod(typeof(InventoryGuiPatches), nameof(DetectInputToHide))), counter++));
 
-                    //8. Write LdArg Var
-                    yield return LogMessage(new CodeInstruction(OpCodes.Ldarg_0));
-                    counter++;
-
-                    //9. Write Call instruction
-                    yield return LogMessage(new CodeInstruction(OpCodes.Call, AccessTools.DeclaredMethod(typeof(InventoryGuiPatches), nameof(DetectInputToHide))));
-                    counter++;
-
-                    //10. Write Brture instruction with new label
-                    yield return LogMessage(new CodeInstruction(OpCodes.Brtrue, detectHideLabel));
-                    counter++;
+                    //8. Write Brtrue instruction to the same target label
+                    output.Add(LogMessage(new CodeInstruction(OpCodes.Brtrue, originalLabelObj), counter++));
 
                     patchedDetectInputHideMethod = true;
 
@@ -403,62 +397,61 @@ internal static class InventoryGuiPatches
                 else if (i > 6 && (instrs[i].opcode == OpCodes.Stloc_3 || instrs[i].opcode == OpCodes.Stloc_S || instrs[i].opcode == OpCodes.Stloc || instrs[i].opcode == OpCodes.Stloc_0 || instrs[i].opcode == OpCodes.Stloc_1 || instrs[i].opcode == OpCodes.Stloc_2)
                            && instrs[i + 1].opcode == OpCodes.Ldarg_0
                            && instrs[i + 2].opcode == OpCodes.Ldfld && instrs[i + 2].operand.Equals(hiddenFramesField)
-                           && instrs.GetRange(Math.Max(0, i - 10), Math.Min(10, i)).Any(inst => inst.opcode == OpCodes.Ldstr && "JoyButtonY".Equals(inst.operand)))
+                           && HasJoyButtonYBefore(instrs, i))
                 {
                     // 1. Output current stloc instruction (stores the vanilla / ModLib flag result)
-                    yield return LogMessage(instrs[i]);
-                    counter++;
+                    output.Add(LogMessage(instrs[i], counter++));
 
-                    // 2. Define skip label
-                    var skipLabel = ilGenerator.DefineLabel();
+                    // 2. Load flag (same local variable as instrs[i])
+                    output.Add(LogMessage(CreateLdlocFromStloc(instrs[i]), counter++));
 
-                    // 3. Load flag (same local variable as instrs[i])
-                    yield return LogMessage(CreateLdlocFromStloc(instrs[i]));
-                    counter++;
+                    // 3. Record where Brtrue -> instrs[i + 1] will be inserted (after the 4 instructions below)
+                    skipBranchPositions.Add(output.Count);
 
-                    // 4. Branch to skip if flag is already true
-                    yield return LogMessage(new CodeInstruction(OpCodes.Brtrue, skipLabel));
-                    counter++;
+                    // 4. Load Player (ldloc.1)
+                    output.Add(LogMessage(new CodeInstruction(OpCodes.Ldloc_1), counter++));
 
-                    // 5. Load Player (ldloc.1)
-                    yield return LogMessage(new CodeInstruction(OpCodes.Ldloc_1));
-                    counter++;
+                    // 5. Load InventoryGui (ldarg.0)
+                    output.Add(LogMessage(new CodeInstruction(OpCodes.Ldarg_0), counter++));
 
-                    // 6. Load InventoryGui (ldarg.0)
-                    yield return LogMessage(new CodeInstruction(OpCodes.Ldarg_0));
-                    counter++;
+                    // 6. Call DetectInputToShow
+                    output.Add(LogMessage(new CodeInstruction(OpCodes.Call, AccessTools.DeclaredMethod(typeof(InventoryGuiPatches), nameof(DetectInputToShow))), counter++));
 
-                    // 7. Call DetectInputToShow
-                    yield return LogMessage(new CodeInstruction(OpCodes.Call, AccessTools.DeclaredMethod(typeof(InventoryGuiPatches), nameof(DetectInputToShow))));
-                    counter++;
-
-                    // 8. Store result back into the flag local variable
-                    yield return LogMessage(CreateStlocFromStloc(instrs[i]));
-                    counter++;
-
-                    // 9. Attach the skip label to the next instruction (ldarg.0)
-                    instrs[i + 1].labels.Add(skipLabel);
+                    // 7. Store result back into the flag local variable
+                    output.Add(LogMessage(CreateStlocFromStloc(instrs[i]), counter++));
 
                     patchedDetectInputShowMethod = true;
                 }
                 else
                 {
-                    yield return LogMessage(instrs[i]);
-                    counter++;
+                    output.Add(LogMessage(instrs[i], counter++));
                 }
+            }
+
+            if (skipBranchPositions.Count > 0)
+            {
+                var matcher = new CodeMatcher(output, ilGenerator);
+                for (var k = skipBranchPositions.Count - 1; k >= 0; k--)
+                {
+                    var pos = skipBranchPositions[k];
+                    matcher.Start().Advance(pos).InsertBranch(OpCodes.Brtrue, pos + 4);
+                }
+                output = matcher.InstructionEnumeration().ToList();
             }
 
             if (!patchedHideBackpackMethod || !patchedShowBackpackMethod || !patchedDetectInputHideMethod ||
                 !patchedDetectInputShowMethod)
             {
                 AdventureBackpacks.Log.LogError($"InventoryGui.Update Transpiler Failed To Patch");
-                AdventureBackpacks.Log.Warning($" patchedHideBackpackMethod {patchedHideBackpackMethod}");
-                AdventureBackpacks.Log.Warning($" patchedShowBackpackMethod {patchedShowBackpackMethod}");
-                AdventureBackpacks.Log.Warning($" patchedDetectInputHideMethod {patchedDetectInputHideMethod}");
-                AdventureBackpacks.Log.Warning($" patchedDetectInputShowMethod {patchedDetectInputShowMethod}");
+                AdventureBackpacks.Log.Warning($" patchedHideBackpackMethod {patchedHideBackpackMethod.ToString()}");
+                AdventureBackpacks.Log.Warning($" patchedShowBackpackMethod {patchedShowBackpackMethod.ToString()}");
+                AdventureBackpacks.Log.Warning($" patchedDetectInputHideMethod {patchedDetectInputHideMethod.ToString()}");
+                AdventureBackpacks.Log.Warning($" patchedDetectInputShowMethod {patchedDetectInputShowMethod.ToString()}");
                 AdventureBackpacks.Log.LogError($"Please inform Mod Author.");
                 Thread.Sleep(5000);
             }
+
+            return output;
         }
     }
 
@@ -492,7 +485,7 @@ internal static class InventoryGuiPatches
                 return;
 
             var available = player.GetInventory().CountItems(req.m_resItem.m_itemData.m_shared.m_name);
-            text.text = $"{available}/{required}";
+            text.text = $"{available.ToString()}/{required.ToString()}";
 
             // Vanilla blinks red/white while short; settle on white once the backpack covers it.
             if (text.color != Color.white && available >= required)

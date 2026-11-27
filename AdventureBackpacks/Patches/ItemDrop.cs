@@ -70,12 +70,12 @@ public class ItemDropPatches
                 return;
 
             if (!__result.Contains("$item_armor"))
-                __result = InsertAfterLine(__result, $"\n$item_armor: <color=orange>{item.GetArmor(qualityLevel, worldLevel)}</color>", "$item_quality", "$item_weight");
+                __result = InsertAfterLine(__result, $"\n$item_armor: <color=orange>{item.GetArmor(qualityLevel, worldLevel).ToString()}</color>", "$item_quality", "$item_weight");
 
             // Contents weight change from the synced Weight Multiplier (GetWeight postfix above); hidden at 0%.
             var contents = UnityEngine.Mathf.RoundToInt((1f - backpack.WeightMultiplier.Value) * 100f);
             if (contents != 0 && !__result.Contains("$adventurebackpacks_contents_weight"))
-                __result = InsertAfterLine(__result, $"\n$adventurebackpacks_contents_weight: <color=orange>{(contents > 0 ? "−" : "+")}{Math.Abs(contents)}%</color>", "$item_weight");
+                __result = InsertAfterLine(__result, $"\n$adventurebackpacks_contents_weight: <color=orange>{(contents > 0 ? "−" : "+")}{Math.Abs(contents).ToString()}%</color>", "$item_weight");
 
             var damageMods = item.m_shared.m_damageModifiers;
             if ((damageMods == null || damageMods.Count == 0) && item.m_shared.m_equipStatusEffect is SE_Stats { m_mods.Count: > 0 } stats)
@@ -96,11 +96,29 @@ public class ItemDropPatches
                 return;
 
             var actionKey = BackpackPanel.IsOpen ? "$adventurebackpacks_close_backpack" : "$adventurebackpacks_open_backpack";
-            __result += $"\n[<color=yellow><b>{ConfigRegistry.HotKeyOpen.Value}</b></color>] {Localization.instance.Localize(actionKey)}";
+            __result += $"\n[<color=yellow><b>{KeyCodeName(ConfigRegistry.HotKeyOpen.Value)}</b></color>] {Localization.instance.Localize(actionKey)}";
 
             if (ConfigRegistry.OutwardMode.Value && ConfigRegistry.HotKeyDrop.Value != UnityEngine.KeyCode.None)
-                __result += $"\n[<color=yellow><b>{ConfigRegistry.HotKeyDrop.Value}</b></color>] {Localization.instance.Localize("$adventurebackpacks_quickdrop_backpack")}";
+                __result += $"\n[<color=yellow><b>{KeyCodeName(ConfigRegistry.HotKeyDrop.Value)}</b></color>] {Localization.instance.Localize("$adventurebackpacks_quickdrop_backpack")}";
         }
+
+        private static readonly Dictionary<UnityEngine.KeyCode, string> KeyCodeNames = BuildKeyCodeNames();
+
+        private static Dictionary<UnityEngine.KeyCode, string> BuildKeyCodeNames()
+        {
+            var values = (UnityEngine.KeyCode[])Enum.GetValues(typeof(UnityEngine.KeyCode));
+            var names = Enum.GetNames(typeof(UnityEngine.KeyCode));
+            var map = new Dictionary<UnityEngine.KeyCode, string>(values.Length);
+            for (var i = 0; i < values.Length; i++)
+            {
+                if (!map.ContainsKey(values[i]))
+                    map.Add(values[i], names[i]);
+            }
+            return map;
+        }
+
+        private static string KeyCodeName(UnityEngine.KeyCode key) =>
+            KeyCodeNames.TryGetValue(key, out var name) ? name : ((int)key).ToString();
 
         private static int FrostResistanceQuality(Assets.Items.BackpackItem backpack)
         {

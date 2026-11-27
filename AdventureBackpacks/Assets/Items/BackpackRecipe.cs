@@ -63,7 +63,13 @@ internal sealed class BackpackRecipe
     private static readonly Dictionary<ItemDrop, BackpackRecipe> ByItem = new();
 
     // Upgrade costs written as "item:amount:quality" apply to that one quality level only.
-    private static readonly ConditionalWeakTable<Piece.Requirement, object> QualityOnly = new();
+    private sealed class QualityBox
+    {
+        public readonly int Quality;
+        public QualityBox(int quality) => Quality = quality;
+    }
+
+    private static readonly ConditionalWeakTable<Piece.Requirement, QualityBox> QualityOnly = new();
 
     private static bool _registered;
 
@@ -220,10 +226,10 @@ internal sealed class BackpackRecipe
         UpdateVisibility();
     }
 
-    private static void OnChange<T>(ConfigEntry<T> entry, Action handler)
+    private static void OnChange<T>(ConfigEntry<T> entry, EventHandler handler)
     {
         if (entry != null)
-            entry.SettingChanged += (_, _) => handler();
+            entry.SettingChanged += handler;
     }
 
     // ConfigurationManager lists only the settings that matter for the chosen station.
@@ -249,20 +255,37 @@ internal sealed class BackpackRecipe
             return;
 
         _recipe = ScriptableObject.CreateInstance<Recipe>();
-        _recipe.name = $"{_prefab.name}_Recipe_{_table.Value}";
+        _recipe.name = $"{_prefab.name}_Recipe_{TableName(_table.Value)}";
         _recipe.m_item = _itemDrop;
         _recipe.m_enabled = false;
         ItemManager.Instance.AddRecipe(new CustomRecipe(_recipe, fixReference: false, fixRequirementReferences: false));
     }
 
-    private void OnRecipeSettingChanged()
+    private static string TableName(CraftingTable table) => table switch
+    {
+        CraftingTable.Disabled => nameof(CraftingTable.Disabled),
+        CraftingTable.Inventory => nameof(CraftingTable.Inventory),
+        CraftingTable.Workbench => nameof(CraftingTable.Workbench),
+        CraftingTable.Cauldron => nameof(CraftingTable.Cauldron),
+        CraftingTable.Forge => nameof(CraftingTable.Forge),
+        CraftingTable.ArtisanTable => nameof(CraftingTable.ArtisanTable),
+        CraftingTable.StoneCutter => nameof(CraftingTable.StoneCutter),
+        CraftingTable.MageTable => nameof(CraftingTable.MageTable),
+        CraftingTable.BlackForge => nameof(CraftingTable.BlackForge),
+        CraftingTable.FoodPreparationTable => nameof(CraftingTable.FoodPreparationTable),
+        CraftingTable.MeadKetill => nameof(CraftingTable.MeadKetill),
+        CraftingTable.Custom => nameof(CraftingTable.Custom),
+        _ => ((int)table).ToString()
+    };
+
+    private void OnRecipeSettingChanged(object sender, EventArgs e)
     {
         UpdateVisibility();
         if (ObjectDB.instance && ZNetScene.instance)
             ApplyRecipe(ObjectDB.instance);
     }
 
-    private void OnDropSettingChanged()
+    private void OnDropSettingChanged(object sender, EventArgs e)
     {
         if (ZNetScene.instance)
             ApplyDrops(ZNetScene.instance);
@@ -354,7 +377,7 @@ internal sealed class BackpackRecipe
                     continue;
 
                 var qualityRequirement = new Piece.Requirement { m_resItem = qualityItem, m_amount = 0, m_amountPerLevel = cost.Amount };
-                QualityOnly.Add(qualityRequirement, cost.Quality);
+                QualityOnly.Add(qualityRequirement, new QualityBox(cost.Quality));
                 result.Add(qualityRequirement);
                 continue;
             }
@@ -415,7 +438,7 @@ internal sealed class BackpackRecipe
 
     private static string FormatCosts(List<Cost> costs)
     {
-        return string.Join(",", costs.Select(c => $"{c.Item}:{c.Amount}"));
+        return string.Join(",", costs.Select(c => $"{c.Item}:{c.Amount.ToString()}"));
     }
 
     // "creature:chance:min:max[:0],..." - max is left empty when it equals min; a trailing ":0" turns off
@@ -446,7 +469,7 @@ internal sealed class BackpackRecipe
     private static string FormatDrops(List<DropTarget> drops)
     {
         return string.Join(",", drops.Select(d =>
-            $"{d.Creature}:{d.Chance.ToString(CultureInfo.InvariantCulture)}:{d.Min}:{(d.Min == d.Max ? "" : d.Max.ToString())}{(d.LevelMultiplier ? "" : ":0")}"));
+            $"{d.Creature}:{d.Chance.ToString(CultureInfo.InvariantCulture)}:{d.Min.ToString()}:{(d.Min == d.Max ? "" : d.Max.ToString())}{(d.LevelMultiplier ? "" : ":0")}"));
     }
 
     // Creature prefabs live in ZNetScene for the whole session, so the drops this backpack added before
@@ -487,7 +510,7 @@ internal sealed class BackpackRecipe
             };
             characterDrop.m_drops.Add(drop);
             _addedDrops.Add((characterDrop, drop));
-            AdventureBackpacks.Log.Debug($"{_prefab.name} drops from {target.Creature}: chance {target.Chance}, amount {target.Min}-{target.Max}");
+            AdventureBackpacks.Log.Debug($"{_prefab.name} drops from {target.Creature}: chance {target.Chance.ToString()}, amount {target.Min.ToString()}-{target.Max.ToString()}");
         }
     }
 
@@ -513,7 +536,7 @@ internal sealed class BackpackRecipe
             if (!QualityOnly.TryGetValue(__instance, out var quality))
                 return true;
 
-            __result = (int)quality == qualityLevel ? __instance.m_amountPerLevel : 0;
+            __result = quality.Quality == qualityLevel ? __instance.m_amountPerLevel : 0;
             return false;
         }
     }

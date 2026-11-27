@@ -1,4 +1,4 @@
-using System.Linq;
+using System.Collections.Generic;
 using System.Text.RegularExpressions;
 using AdventureBackpacks.Configuration;
 using AdventureBackpacks.Extensions;
@@ -127,8 +127,13 @@ public static class CraftFromBackpack
         if (items == null || string.IsNullOrEmpty(itemName))
             return 0;
 
-        return items.Where(item => item != null && !item.m_equipped && item.m_shared != null && item.m_shared.m_name == itemName && (itemQuality < 0 || item.m_quality == itemQuality))
-            .Sum(item => item.m_stack);
+        var total = 0;
+        foreach (var item in items)
+        {
+            if (item != null && !item.m_equipped && item.m_shared != null && item.m_shared.m_name == itemName && (itemQuality < 0 || item.m_quality == itemQuality))
+                total += item.m_stack;
+        }
+        return total;
     }
 
     public static int GetBackpackAvailableCount(Inventory backpackInventory, string itemName, int itemQuality = -1)
@@ -137,8 +142,13 @@ public static class CraftFromBackpack
         if (items == null || string.IsNullOrEmpty(itemName))
             return 0;
 
-        return UsableCount(items.Where(item => item != null && item.m_shared != null && item.m_shared.m_name == itemName && (itemQuality < 0 || item.m_quality == itemQuality))
-            .Sum(item => item.m_stack));
+        var total = 0;
+        foreach (var item in items)
+        {
+            if (item != null && item.m_shared != null && item.m_shared.m_name == itemName && (itemQuality < 0 || item.m_quality == itemQuality))
+                total += item.m_stack;
+        }
+        return UsableCount(total);
     }
 
     // Vanilla RemoveItem(name, ...) takes the first matching stacks in list order: equipped items with an
@@ -205,7 +215,14 @@ public static class CraftFromBackpack
         if (remaining <= 0 || playerInventory == null)
             return remaining;
 
-        foreach (var item in playerInventory.GetAllItems().Where(x => x != null && !x.m_equipped && x.m_shared != null && x.m_shared.m_name == itemName && (itemQuality < 0 || x.m_quality == itemQuality)).ToList())
+        var matching = new List<ItemDrop.ItemData>();
+        foreach (var item in playerInventory.GetAllItems())
+        {
+            if (item != null && !item.m_equipped && item.m_shared != null && item.m_shared.m_name == itemName && (itemQuality < 0 || item.m_quality == itemQuality))
+                matching.Add(item);
+        }
+
+        foreach (var item in matching)
         {
             if (remaining <= 0)
                 break;

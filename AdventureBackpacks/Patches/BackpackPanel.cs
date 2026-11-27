@@ -49,6 +49,7 @@ internal static class BackpackPanel
     private static bool _craftingHidden;
     private static readonly Vector3[] Corners = new Vector3[4];
     private static readonly List<Rect> Obstacles = new List<Rect>(4);
+    private static readonly Vector2[] CandidateBuffer = new Vector2[8];
 
     private static event Action<RectTransform> CreatedEvent;
 
@@ -223,7 +224,12 @@ internal static class BackpackPanel
             return;
 
         var active = gui.ActiveGroup;
-        gui.m_uiGroups = groups.Where((_, i) => i != index).ToArray();
+        var remaining = new UIGroupHandler[groups.Length - 1];
+        if (index > 0)
+            Array.Copy(groups, 0, remaining, 0, index);
+        if (index < remaining.Length)
+            Array.Copy(groups, index + 1, remaining, index, remaining.Length - index);
+        gui.m_uiGroups = remaining;
         _group.SetActive(false);
 
         // Focus on the closed panel goes to the player grid, the group vanilla opens the inventory with
@@ -335,8 +341,11 @@ internal static class BackpackPanel
         _grid.m_tooltipAnchor = null;
 
         if (CreatedEvent != null)
-            foreach (var handler in CreatedEvent.GetInvocationList().Cast<Action<RectTransform>>())
-                Notify(handler, _rect);
+        {
+            var handlers = CreatedEvent.GetInvocationList();
+            for (var i = 0; i < handlers.Length; i++)
+                Notify((Action<RectTransform>)handlers[i], _rect);
+        }
 
         return true;
     }
@@ -401,8 +410,11 @@ internal static class BackpackPanel
         AddObstacle(parent, gui.m_crafting);
 
         foreach (var anchor in Obstacles)
-            foreach (var candidate in Candidates(anchor, footprint))
+        {
+            FillCandidates(anchor, footprint, CandidateBuffer);
+            for (var i = 0; i < CandidateBuffer.Length; i++)
             {
+                var candidate = CandidateBuffer[i];
                 if (!Fits(Offset(footprint, -candidate), bounds))
                     continue;
 
@@ -411,6 +423,7 @@ internal static class BackpackPanel
                 RestoreCrafting(gui);
                 return;
             }
+        }
 
         if (gui.m_currentContainer == null && gui.m_container != null)
         {
@@ -435,7 +448,7 @@ internal static class BackpackPanel
     }
 
     // Pivot positions next to anchor: beside it top/bottom aligned, below/above it left/right aligned.
-    private static IEnumerable<Vector2> Candidates(Rect anchor, Rect footprint)
+    private static void FillCandidates(Rect anchor, Rect footprint, Vector2[] candidates)
     {
         var leftOf = anchor.xMin - Gap - footprint.xMax;
         var rightOf = anchor.xMax + Gap - footprint.xMin;
@@ -446,14 +459,14 @@ internal static class BackpackPanel
         var alignTop = anchor.yMax - footprint.yMax;
         var alignBottom = anchor.yMin - footprint.yMin;
 
-        yield return new Vector2(leftOf, alignTop);
-        yield return new Vector2(rightOf, alignTop);
-        yield return new Vector2(alignLeft, below);
-        yield return new Vector2(alignRight, below);
-        yield return new Vector2(leftOf, alignBottom);
-        yield return new Vector2(rightOf, alignBottom);
-        yield return new Vector2(alignLeft, above);
-        yield return new Vector2(alignRight, above);
+        candidates[0] = new Vector2(leftOf, alignTop);
+        candidates[1] = new Vector2(rightOf, alignTop);
+        candidates[2] = new Vector2(alignLeft, below);
+        candidates[3] = new Vector2(alignRight, below);
+        candidates[4] = new Vector2(leftOf, alignBottom);
+        candidates[5] = new Vector2(rightOf, alignBottom);
+        candidates[6] = new Vector2(alignLeft, above);
+        candidates[7] = new Vector2(alignRight, above);
     }
 
     private static bool Fits(Rect rect, Rect bounds)
@@ -696,18 +709,18 @@ internal static class BackpackPanel
             var localPlayer = AccessTools.DeclaredField(typeof(Player), nameof(Player.m_localPlayer));
             var getInventory = AccessTools.Method(typeof(Humanoid), nameof(Humanoid.GetInventory));
 
-            var matcher = new CodeMatcher(instructions)
-                .MatchEndForward(new CodeMatch(OpCodes.Ldsfld, localPlayer), new CodeMatch(i => i.Calls(getInventory)));
-
-            if (matcher.IsInvalid)
+            var list = new List<CodeInstruction>(instructions);
+            for (var i = 0; i + 1 < list.Count; i++)
             {
-                AdventureBackpacks.Log.LogError($"{nameof(InventoryGui.UpdateContainer)} transpiler: anchor Player.m_localPlayer.GetInventory() not found. Dragging from the backpack panel without a chest open will be cancelled.");
-                return instructions;
+                if (list[i].opcode == OpCodes.Ldsfld && Equals(list[i].operand, localPlayer) && list[i + 1].Calls(getInventory))
+                {
+                    list.Insert(i + 2, new CodeInstruction(OpCodes.Call, AccessTools.DeclaredMethod(typeof(BackpackPanel), nameof(KeptDragInventory))));
+                    return list;
+                }
             }
 
-            return matcher.Advance(1)
-                .Insert(new CodeInstruction(OpCodes.Call, AccessTools.DeclaredMethod(typeof(BackpackPanel), nameof(KeptDragInventory))))
-                .Instructions();
+            AdventureBackpacks.Log.LogError($"{nameof(InventoryGui.UpdateContainer)} transpiler: anchor Player.m_localPlayer.GetInventory() not found. Dragging from the backpack panel without a chest open will be cancelled.");
+            return list;
         }
     }
 

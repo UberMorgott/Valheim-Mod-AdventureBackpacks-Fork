@@ -179,13 +179,16 @@ public abstract class EffectsBase
         if (biome == BackpackBiomes.None)
             return;
 
-        foreach (BackpackBiomes enumKeyBit in Enum.GetValues(typeof(BackpackBiomes)))
+        var values = (BackpackBiomes[])Enum.GetValues(typeof(BackpackBiomes));
+        var names = Enum.GetNames(typeof(BackpackBiomes));
+        for (var i = 0; i < values.Length; i++)
         {
+            var enumKeyBit = values[i];
             if ((biome & enumKeyBit) != BackpackBiomes.None)
             {
                 ConfigEntry<int> configEntry = null;
 
-                ConfigRegistry.BindSynced(_configSection, $"Effective Quality Level: {enumKeyBit.ToString()}",
+                ConfigRegistry.BindSynced(_configSection, $"Effective Quality Level: {names[i]}",
                     defaultQuality,
                     new ConfigDescription(
                         "Quality Level needed to apply effect to backpack. Zero disables effect for Biome.",

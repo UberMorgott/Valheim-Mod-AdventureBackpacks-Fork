@@ -17,7 +17,7 @@ internal class BackpackFactory : AssetFactory
     private static bool _initialized;
     private static List<ABAPI.BackpackDefinition> _externalBackpacks = new();
 
-    internal static IEnumerable<BackpackItem> BackpackItems => _backpackItems;
+    internal static HashSet<BackpackItem> BackpackItems => _backpackItems;
 
 
     internal BackpackFactory(ModLogger logger, ConfigRegistry configSync) : base(logger, configSync)
@@ -50,20 +50,36 @@ internal class BackpackFactory : AssetFactory
                 null,
                 new ConfigurationManagerAttributes { Category = localizedCategory, Order = 20, DispName = "Model Style (Requires Game Restart)" }), ref modelStyle);
 
-        modelStyle.SettingChanged += (_, _) =>
-        {
-            AdventureBackpacks.Log.Message($"Model Style changed for '{englishSection}' to {modelStyle.Value}. A game restart is required for changes to take effect.");
-            Player.m_localPlayer?.Message(MessageHud.MessageType.Center, "Adventure Backpacks: Game restart required for model changes to take effect.");
-        };
+        modelStyle.SettingChanged += OnModelStyleChanged;
 
         styleEntry = modelStyle;
         return modelStyle.Value == ModelStyle.Classic && HasClassicModel(baseBundleName) ? $"classic_{baseBundleName}" : baseBundleName;
     }
 
+    private static void OnModelStyleChanged(object sender, EventArgs e)
+    {
+        if (sender is not ConfigEntry<ModelStyle> entry)
+            return;
+
+        var styleName = entry.Value switch
+        {
+            ModelStyle.Modern => nameof(ModelStyle.Modern),
+            ModelStyle.Classic => nameof(ModelStyle.Classic),
+            _ => ((int)entry.Value).ToString()
+        };
+        AdventureBackpacks.Log.Message($"Model Style changed for '{entry.Definition.Section}' to {styleName}. A game restart is required for changes to take effect.");
+        Player.m_localPlayer?.Message(MessageHud.MessageType.Center, "Adventure Backpacks: Game restart required for model changes to take effect.");
+    }
+
     private static bool HasClassicModel(string baseBundleName)
     {
         var resource = $"{Utilities.EmbeddedFolder}.classic_{baseBundleName}";
-        return typeof(BackpackFactory).Assembly.GetManifestResourceNames().Any(name => name.EndsWith(resource, StringComparison.Ordinal));
+        foreach (var name in typeof(BackpackFactory).Assembly.GetManifestResourceNames())
+        {
+            if (name.EndsWith(resource, StringComparison.Ordinal))
+                return true;
+        }
+        return false;
     }
 
     private static T CreateBackpack<T>(string baseBundleName, string prefabName, string itemName, Func<string, string, string, T> factory) where T : BackpackItem
@@ -77,17 +93,17 @@ internal class BackpackFactory : AssetFactory
     internal override void CreateAssets()
     {
         _backpackItems.Add(CreateBackpack("backpack_meadows", "BackpackMeadows", "$adventurebackpacks_item_backpack_meadows",
-            (bundle, prefab, item) => new BackpackMeadows(bundle, prefab, item)));
+            static (bundle, prefab, item) => new BackpackMeadows(bundle, prefab, item)));
         _backpackItems.Add(CreateBackpack("backpack_black_forest", "BackpackBlackForest", "$adventurebackpacks_item_backpack_blackforest",
-            (bundle, prefab, item) => new BackpackBlackForest(bundle, prefab, item)));
+            static (bundle, prefab, item) => new BackpackBlackForest(bundle, prefab, item)));
         _backpackItems.Add(CreateBackpack("backpack_swamp", "BackpackSwamp", "$adventurebackpacks_item_backpack_swamp",
-            (bundle, prefab, item) => new BackpackSwamp(bundle, prefab, item)));
+            static (bundle, prefab, item) => new BackpackSwamp(bundle, prefab, item)));
         _backpackItems.Add(CreateBackpack("backpack_mountains", "BackpackMountains", "$adventurebackpacks_item_backpack_mountains",
-            (bundle, prefab, item) => new BackpackMountains(bundle, prefab, item)));
+            static (bundle, prefab, item) => new BackpackMountains(bundle, prefab, item)));
         _backpackItems.Add(CreateBackpack("backpack_plains", "BackpackPlains", "$adventurebackpacks_item_backpack_plains",
-            (bundle, prefab, item) => new BackpackPlains(bundle, prefab, item)));
+            static (bundle, prefab, item) => new BackpackPlains(bundle, prefab, item)));
         _backpackItems.Add(CreateBackpack("backpack_mistlands", "BackpackMistlands", "$adventurebackpacks_item_backpack_mistlands",
-            (bundle, prefab, item) => new BackpackMistlands(bundle, prefab, item)));
+            static (bundle, prefab, item) => new BackpackMistlands(bundle, prefab, item)));
         _backpackItems.Add(new BackpackAshlands("backpack_ashlands", "BackpackAshlands", "$adventurebackpacks_item_backpack_ashlands"));
         _backpackItems.Add(new BackpackDeepNorth("backpack_deepnorth", "BackpackDeepNorth", "$adventurebackpacks_item_backpack_deepnorth"));
         _backpackItems.Add(new LegacyIronBackpack("adventurebackpacks", "CapeIronBackpack", "$adventurebackpacks_item_rugged_backpack"));
@@ -95,7 +111,11 @@ internal class BackpackFactory : AssetFactory
 
         foreach (var backpackDefinition in _externalBackpacks)
         {
-            if (_backpackItems.Any(x => x.ItemName.Equals(backpackDefinition.ItemName, StringComparison.Ordinal))) return;
+            foreach (var existing in _backpackItems)
+            {
+                if (existing.ItemName.Equals(backpackDefinition.ItemName, StringComparison.Ordinal))
+                    return;
+            }
 
             var newBackpack = backpackDefinition.BackPackGo != null ?
                 new ExternalBackpack(backpackDefinition, backpackDefinition.BackPackGo) :

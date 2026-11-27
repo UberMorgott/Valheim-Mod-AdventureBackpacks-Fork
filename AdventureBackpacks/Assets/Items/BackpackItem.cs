@@ -12,7 +12,7 @@ namespace AdventureBackpacks.Assets.Items;
 internal interface IBackpackItem : IAssetItem
 {
 }
-internal abstract class BackpackItem : AssetItem, IBackpackItem
+internal abstract class BackpackItem : AssetItem, IBackpackItem, IDisposable
 {
     private static ConfigRegistry _config;
     private static ModLogger _logger;
@@ -141,7 +141,7 @@ internal abstract class BackpackItem : AssetItem, IBackpackItem
     internal virtual void RegisterBackpackSize(int quality = 1, int x = 6, int y = 3)
     {
         ConfigEntry<Vector2> newSize = null;
-        ConfigRegistry.BindSynced(_englishSection, $"Backpack Size - Level {quality}", new Vector2(x, y),
+        ConfigRegistry.BindSynced(_englishSection, $"Backpack Size - Level {quality.ToString()}", new Vector2(x, y),
             new ConfigDescription("Backpack size (width, height).\nMax width is 8 unless you want to break things.",
                 null,
                 new ConfigurationManagerAttributes { Category = _localizedCategory, Order = 3 }), ref newSize);
@@ -254,5 +254,20 @@ internal abstract class BackpackItem : AssetItem, IBackpackItem
                 new ConfigurationManagerAttributes { Category = _localizedCategory, Order = 10 }), ref EnableFreezing);
 
         EnableFreezing!.SettingChanged += Backpacks.UpdateItemDataConfigValues;
+    }
+
+    public void Dispose()
+    {
+        Dispose(true);
+        GC.SuppressFinalize(this);
+    }
+
+    protected virtual void Dispose(bool disposing)
+    {
+        if (!disposing)
+            return;
+
+        InceptionTimer?.Dispose();
+        YardSaleTimer?.Dispose();
     }
 }

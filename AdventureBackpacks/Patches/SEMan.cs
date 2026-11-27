@@ -24,10 +24,13 @@ public static class SEManPatches
             if (EquipmentEffectCache.ActiveEffects == null)
                 return true;
 
-            if (EquipmentEffectCache.ActiveEffects.Any(x => x.NameHash().Equals(nameHash)))
+            foreach (var effect in EquipmentEffectCache.ActiveEffects)
             {
-                __result = false;
-                return false;
+                if (effect.NameHash() == nameHash)
+                {
+                    __result = false;
+                    return false;
+                }
             }
 
             return true;

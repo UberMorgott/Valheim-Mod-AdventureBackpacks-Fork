@@ -27,7 +27,7 @@ public static class EquipmentEffectCache
 
             other.UnionWith(ActiveEffects);
 
-            AdventureBackpacks.Log.Debug($"Adding {other.Count} Active Backpack Effects.");
+            AdventureBackpacks.Log.Debug($"Adding {other.Count.ToString()} Active Backpack Effects.");
         }
 
         return other;
