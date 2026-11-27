@@ -46,6 +46,102 @@ public static class InventoryPatches
     [HarmonyPatch(typeof(Inventory), nameof(Inventory.Changed))]
     static class InventoryChangedPatch
     {
+        private static bool _propagatingInventoryChanged;
+
+        // Mirrors Player.OnInventoryChanged so items routed straight into the equipped backpack
+        // (auto-store, overflow, crafting output, container transfer) unlock recipes/trophies/tutorials.
+        private static void RegisterBackpackItems(Player player, Inventory backpackInventory)
+        {
+            if (player == null || player.m_isLoading || backpackInventory == null)
+                return;
+
+            var allItems = backpackInventory.GetAllItems();
+            if (allItems == null)
+                return;
+
+            var playerProfile = Game.instance != null ? Game.instance.GetPlayerProfile() : null;
+            for (var i = 0; i < allItems.Count; i++)
+            {
+                var item = allItems[i];
+                if (item?.m_shared == null)
+                    continue;
+
+                player.AddKnownItem(item);
+
+                if (playerProfile != null)
+                {
+                    var isPickedUpTrophy = item.m_shared.m_itemType == ItemDrop.ItemData.ItemType.Trophy && item.m_pickedUp;
+                    if (!item.m_pickedUp)
+                    {
+                        item.m_pickedUp = true;
+                        playerProfile.IncrementStat(PlayerStatType.ItemsPickedUp);
+                        playerProfile.IncrementStatItemPickup(item.m_shared.m_name, item.m_stack, item.m_cheated);
+                    }
+                    else if (isPickedUpTrophy && playerProfile.m_playerStats != null)
+                    {
+                        var difficultyIndex = Achievements.GetCurrentAchievementDifficultyIndex();
+                        var missingInBase = playerProfile.m_playerStats.Length > 1
+                            && playerProfile.m_playerStats[1]?.m_itemPickupStats != null
+                            && !playerProfile.m_playerStats[1].m_itemPickupStats.ContainsKey(item.m_shared.m_name);
+                        var missingInDifficulty = difficultyIndex >= 0
+                            && difficultyIndex < playerProfile.m_playerStats.Length
+                            && playerProfile.m_playerStats[difficultyIndex]?.m_itemPickupStats != null
+                            && !playerProfile.m_playerStats[difficultyIndex].m_itemPickupStats.ContainsKey(item.m_shared.m_name);
+                        if (missingInBase || missingInDifficulty)
+                        {
+                            playerProfile.IncrementStat(PlayerStatType.ItemsPickedUp);
+                            playerProfile.IncrementStatItemPickup(item.m_shared.m_name, item.m_stack, item.m_cheated);
+                        }
+                    }
+                }
+
+                var itemName = item.m_shared.m_name;
+                if (itemName == "$item_hammer")
+                    player.ShowTutorial("hammer");
+                else if (itemName == "$item_hoe")
+                    player.ShowTutorial("hoe");
+                else if (itemName == "$item_bellfragment")
+                    player.ShowTutorial("bellfragment");
+                else if (itemName == "$item_pickaxe_antler")
+                    player.ShowTutorial("pickaxe");
+                else if (itemName != null && itemName.CustomStartsWith("$item_shield"))
+                    player.ShowTutorial("shield");
+                else if (itemName != null && itemName.CustomStartsWith("$item_mold"))
+                    player.ShowTutorial("mold");
+                else if (itemName == "$item_frozenking_drop")
+                    player.ShowTutorial("sacrificialblood");
+
+                if (itemName == "$item_trophy_eikthyr")
+                    player.ShowTutorial("boss_trophy");
+
+                if (itemName == "$item_wishbone")
+                    player.ShowTutorial("wishbone");
+                else if (itemName == "$item_copperore" || itemName == "$item_tinore")
+                    player.ShowTutorial("ore");
+                else if (item.m_shared.m_food > 0f || item.m_shared.m_foodStamina > 0f)
+                    player.ShowTutorial("food");
+                else if (item.m_shared.m_itemType == ItemDrop.ItemData.ItemType.Trinket)
+                    player.ShowTutorial("trinket");
+            }
+        }
+
+        private static void PropagateOnInventoryChanged(Player player, Inventory backpackInventory)
+        {
+            if (player == null || player.m_isLoading || backpackInventory == null || _propagatingInventoryChanged)
+                return;
+
+            _propagatingInventoryChanged = true;
+            try
+            {
+                RegisterBackpackItems(player, backpackInventory);
+                player.OnInventoryChanged();
+            }
+            finally
+            {
+                _propagatingInventoryChanged = false;
+            }
+        }
+
         static void Postfix(Inventory __instance)
         {
             if (__instance == null || Player.m_localPlayer == null)
@@ -80,6 +176,7 @@ public static class InventoryPatches
                             else
                             {
                                 backpack.Save(__instance);
+                                PropagateOnInventoryChanged(player, __instance);
                             }
                             AdventureBackpacks.Log.Debug($"#### After Save BackpackComponent Inventory Count: {bpInventory.m_inventory.Count.ToString()}");
                         }
@@ -91,6 +188,8 @@ public static class InventoryPatches
                             if (backpackContainer != null && backpackContainer.m_inventory == __instance)
                             {
                                 backpack.SetInventory(__instance);
+                                if (!backpack.IsLoadingInventory)
+                                    PropagateOnInventoryChanged(player, __instance);
                             }
                             else
                             {
@@ -121,6 +220,32 @@ public static class InventoryPatches
                         AdventureBackpacks.Log.Warning($"#### Player.IsBackpackEquipped() was true, but GetEquippedBackpack() returned null!");
                     }
                 }
+            }
+        }
+    }
+
+    // Include PieceTables of tools stored in the equipped backpack so Player.UpdateKnownRecipesList unlocks pieces.
+    [HarmonyPatch(typeof(Inventory), nameof(Inventory.GetAllPieceTables))]
+    static class GetAllPieceTablesPatch
+    {
+        static void Postfix(Inventory __instance, List<PieceTable> tables)
+        {
+            var player = Player.m_localPlayer;
+            if (__instance == null || tables == null || player == null || __instance != player.GetInventory())
+                return;
+
+            if (!player.IsBackpackEquipped())
+                return;
+
+            var bpInventory = player.GetEquippedBackpack()?.GetInventory();
+            if (bpInventory == null || bpInventory == __instance || bpInventory.m_inventory == null)
+                return;
+
+            for (var i = 0; i < bpInventory.m_inventory.Count; i++)
+            {
+                var item = bpInventory.m_inventory[i];
+                if (item?.m_shared?.m_buildPieces != null && !tables.Contains(item.m_shared.m_buildPieces))
+                    tables.Add(item.m_shared.m_buildPieces);
             }
         }
     }
