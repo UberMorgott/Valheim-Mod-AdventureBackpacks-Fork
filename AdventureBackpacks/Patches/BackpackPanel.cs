@@ -140,6 +140,12 @@ internal static class BackpackPanel
         // (OnEnable of each Graphic/TMP_Text, canvas rebuild). Closed it is inactive, see Close.
         if (!_panel.activeSelf)
             _panel.SetActive(true);
+        // UIGroupHandler.Awake caches GetComponent<CanvasGroup>() on first activation and Update sets
+        // interactable = IsHighestPriority(), disabling all buttons while another group has focus.
+        if (_group != null)
+            _group.m_canvasGroup = null;
+        if (_panel.TryGetComponent<CanvasGroup>(out var canvasGroup) && canvasGroup.alpha > 0.5f)
+            canvasGroup.interactable = true;
         JoinGroups(gui);
 
         _nameText?.Invoke(Localization.instance.Localize(inventory.GetName()));
