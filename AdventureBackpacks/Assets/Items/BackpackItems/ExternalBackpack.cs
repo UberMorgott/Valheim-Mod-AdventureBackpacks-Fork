@@ -10,7 +10,9 @@ namespace AdventureBackpacks.Assets.Items.BackpackItems;
 internal class ExternalBackpack : BackpackItem
 {
     private readonly ABAPI.BackpackDefinition _backpackDefinition;
-    private static EffectsBase _setEffectsBase;
+    private EffectsBase _setEffectsBase;
+
+    internal bool HasSetEffectOverride => _setEffectsBase != null;
 
     public ExternalBackpack(ABAPI.BackpackDefinition backpackDefinition, GameObject goItem) : base(backpackDefinition, goItem)
     {

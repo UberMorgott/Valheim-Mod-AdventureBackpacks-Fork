@@ -62,9 +62,6 @@ public class Demister : EffectsBase
 
     public override void LoadStatusEffect()
     {
-        if (!CurrentSwitchSetting())
-            return;
-
         SetStatusEffect("Demister");
     }
 

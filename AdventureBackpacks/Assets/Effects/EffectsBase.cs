@@ -10,6 +10,7 @@ namespace AdventureBackpacks.Assets.Effects;
 public abstract class EffectsBase
 {
     public string EffectName => _effectName;
+    public bool IsSetItemStatusEffect => _isSetItemStatusEffect;
     public ConfigEntry<bool> EnabledEffect;
     public Dictionary<BackpackBiomes, ConfigEntry<int>> BiomeQualityLevels;
 
@@ -44,7 +45,7 @@ public abstract class EffectsBase
 
     public virtual void SetStatusEffect(string effectName)
     {
-        _statusEffect = _statusEffect == null ? ObjectDB.instance.GetStatusEffect(effectName.GetStableHashCode()) : _statusEffect;
+        _statusEffect = _statusEffect == null && ObjectDB.instance != null ? ObjectDB.instance.GetStatusEffect(effectName.GetStableHashCode()) : _statusEffect;
     }
 
     public virtual bool HasActiveStatusEffect(Humanoid human, out StatusEffect statusEffect)
@@ -64,29 +65,10 @@ public abstract class EffectsBase
         {
             var equippedBackpack = player.GetEquippedBackpack();
 
-            if (equippedBackpack == null || !EnabledEffect.Value)
+            if (equippedBackpack == null)
                 return false;
 
-            var itemData = equippedBackpack.Item;
-
-            itemData.TryGetBackpackItem(out var backpack);
-
-            var backpackBiome = backpack.BackpackBiome.Value;
-
-            var configQualityForBiome = 0;
-            foreach (var enumKeyBit in BiomeQualityLevels.Keys)
-            {
-                if ((backpackBiome & enumKeyBit) != BackpackBiomes.None)
-                {
-                    configQualityForBiome = BiomeQualityLevels[enumKeyBit].Value > configQualityForBiome ? BiomeQualityLevels[enumKeyBit].Value : configQualityForBiome;
-                }
-            }
-
-            if (configQualityForBiome == 0)
-                return false;
-
-            return itemData.m_quality >= configQualityForBiome;
-
+            return IsEffectActive(equippedBackpack.Item);
         }
         return false;
     }
@@ -123,29 +105,26 @@ public abstract class EffectsBase
     }
 
 
-    public virtual bool IsEffectActive(ItemDrop.ItemData itemData)
+    public bool IsEffectActive(BackpackBiomes backpackBiome, int qualityLevel)
     {
-        if (!EnabledEffect.Value)
+        if (EnabledEffect == null || !EnabledEffect.Value || BiomeQualityLevels == null)
             return false;
 
-        if (itemData != null && itemData.TryGetBackpackItem(out var backpack))
+        var configQualityForBiome = 0;
+        foreach (var entry in BiomeQualityLevels)
         {
-            var backpackBiome = backpack.BackpackBiome.Value;
-
-            var configQualityForBiome = 0;
-            foreach (var enumKeyBit in BiomeQualityLevels.Keys)
-            {
-                if ((backpackBiome & enumKeyBit) != BackpackBiomes.None)
-                {
-                    configQualityForBiome = BiomeQualityLevels[enumKeyBit].Value > configQualityForBiome ? BiomeQualityLevels[enumKeyBit].Value : configQualityForBiome;
-                }
-            }
-
-            if (configQualityForBiome == 0)
-                return false;
-
-            return itemData.m_quality >= configQualityForBiome;
+            if ((backpackBiome & entry.Key) != BackpackBiomes.None && entry.Value != null && entry.Value.Value > configQualityForBiome)
+                configQualityForBiome = entry.Value.Value;
         }
+
+        return configQualityForBiome > 0 && qualityLevel >= configQualityForBiome;
+    }
+
+    public virtual bool IsEffectActive(ItemDrop.ItemData itemData)
+    {
+        if (itemData != null && itemData.TryGetBackpackItem(out var backpack) && backpack.BackpackBiome != null)
+            return IsEffectActive(backpack.BackpackBiome.Value, itemData.m_quality);
+
         return false;
     }
 

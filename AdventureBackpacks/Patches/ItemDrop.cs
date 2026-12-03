@@ -2,10 +2,13 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
+using System.Text;
 using AdventureBackpacks.API;
 using AdventureBackpacks.Assets;
 using AdventureBackpacks.Assets.Effects;
 using AdventureBackpacks.Assets.Factories;
+using AdventureBackpacks.Assets.Items;
+using AdventureBackpacks.Assets.Items.BackpackItems;
 using AdventureBackpacks.Configuration;
 using AdventureBackpacks.Extensions;
 using HarmonyLib;
@@ -77,13 +80,11 @@ public class ItemDropPatches
             if (contents != 0 && !__result.Contains("$adventurebackpacks_contents_weight"))
                 __result = InsertAfterLine(__result, $"\n$adventurebackpacks_contents_weight: <color=orange>{(contents > 0 ? "−" : "+")}{Math.Abs(contents).ToString()}%</color>", "$item_weight");
 
+            var backpackBiome = backpack.BackpackBiome?.Value ?? BackpackBiomes.None;
+
             var damageMods = item.m_shared.m_damageModifiers;
             if ((damageMods == null || damageMods.Count == 0) && item.m_shared.m_equipStatusEffect is SE_Stats { m_mods.Count: > 0 } stats)
                 damageMods = stats.m_mods;
-
-            // A pack not worn yet has no status effect: show the frost resistance its level would give.
-            if ((damageMods == null || damageMods.Count == 0) && FrostResistanceQuality(backpack) is var requiredQuality && requiredQuality > 0 && qualityLevel >= requiredQuality)
-                damageMods = new List<HitData.DamageModPair> { FrostResistance.EffectMod };
 
             if (damageMods is { Count: > 0 })
             {
@@ -91,6 +92,47 @@ public class ItemDropPatches
                 if (!string.IsNullOrEmpty(modifiers) && !__result.Contains(modifiers))
                     __result = InsertAfterLine(__result, modifiers, "$item_armor");
             }
+
+            // Show Frost resistance whenever active for this biome/quality, even when other modifiers are already listed.
+            if (EffectsFactory.EffectList.TryGetValue(BackpackEffect.FrostResistance, out var frost) &&
+                frost.IsEffectActive(backpackBiome, qualityLevel) &&
+                !HasDamageModifierLine(__result, "$inventory_frost"))
+            {
+                var frostModifier = SE_Stats.GetDamageModifiersTooltipString(new List<HitData.DamageModPair> { FrostResistance.EffectMod });
+                if (!string.IsNullOrEmpty(frostModifier))
+                    __result = InsertAfterLastLine(__result, frostModifier, "$inventory_dmgmod", "$item_armor");
+            }
+
+            // Ashlands grants Fire resistance from Q3; evaluate against qualityLevel so Q2->Q3 upgrade previews show it.
+            if (backpack is BackpackAshlands &&
+                qualityLevel >= BackpackAshlands.FireResistanceQuality &&
+                !HasDamageModifierLine(__result, "$inventory_fire"))
+            {
+                var fireModifier = SE_Stats.GetDamageModifiersTooltipString(new List<HitData.DamageModPair> { BackpackAshlands.FireResistanceMod });
+                if (!string.IsNullOrEmpty(fireModifier))
+                    __result = InsertAfterLastLine(__result, fireModifier, "$inventory_dmgmod", "$item_armor");
+            }
+
+            // Carry capacity bonus for the requested qualityLevel (handles unbuilt StatusEffects and upgrade previews).
+            var carryBonus = backpack.CarryBonus?.Value ?? 0;
+            if (carryBonus > 0 && qualityLevel > 0)
+            {
+                var carryLine = $"$se_max_carryweight: <color=orange>+{(carryBonus * qualityLevel).ToString()}</color>";
+                var carryIndex = __result.IndexOf("$se_max_carryweight", StringComparison.Ordinal);
+                if (carryIndex >= 0)
+                {
+                    var endOfLine = __result.IndexOf('\n', carryIndex);
+                    __result = endOfLine >= 0
+                        ? __result.Substring(0, carryIndex) + carryLine + __result.Substring(endOfLine)
+                        : __result.Substring(0, carryIndex) + carryLine;
+                }
+                else
+                {
+                    __result = InsertAfterLastLine(__result, "\n" + carryLine, "$inventory_dmgmod", "$item_armor", "$adventurebackpacks_contents_weight", "$item_weight");
+                }
+            }
+
+            AppendActiveEffects(item, backpack, backpackBiome, qualityLevel, ref __result);
 
             if (!item.m_equipped)
                 return;
@@ -120,20 +162,96 @@ public class ItemDropPatches
         private static string KeyCodeName(UnityEngine.KeyCode key) =>
             KeyCodeNames.TryGetValue(key, out var name) ? name : ((int)key).ToString();
 
-        private static int FrostResistanceQuality(Assets.Items.BackpackItem backpack)
+        private static void AppendActiveEffects(ItemDrop.ItemData item, BackpackItem backpack, BackpackBiomes backpackBiome, int qualityLevel, ref string tooltip)
         {
-            if (backpack.BackpackBiome == null || !EffectsFactory.EffectList.TryGetValue(BackpackEffect.FrostResistance, out var frost) ||
-                frost?.EnabledEffect == null || !frost.EnabledEffect.Value || frost.BiomeQualityLevels == null)
-                return 0;
+            if (backpackBiome == BackpackBiomes.None || EffectsFactory.AllEffects == null)
+                return;
 
-            var required = 0;
-            foreach (var entry in frost.BiomeQualityLevels)
+            var hasSetEffectOverride = backpack is ExternalBackpack { HasSetEffectOverride: true };
+            var buffLines = new StringBuilder();
+            HashSet<string> addedLines = null;
+            string setBlock = null;
+
+            foreach (var effect in EffectsFactory.AllEffects)
             {
-                if ((backpack.BackpackBiome.Value & entry.Key) != BackpackBiomes.None && entry.Value != null)
-                    required = Math.Max(required, entry.Value.Value);
+                if (effect == null || effect is FrostResistance || !effect.IsEffectActive(backpackBiome, qualityLevel))
+                    continue;
+
+                var statusEffect = ResolveStatusEffect(effect);
+                if (effect.IsSetItemStatusEffect)
+                {
+                    if (setBlock == null &&
+                        statusEffect != null &&
+                        !hasSetEffectOverride &&
+                        (item.m_shared.m_setStatusEffect == null || item.m_shared.m_setStatusEffect == statusEffect) &&
+                        !tooltip.Contains("$item_seteffect"))
+                    {
+                        var setTooltip = statusEffect.GetTooltipString()?.TrimEnd('\n');
+                        if (!string.IsNullOrEmpty(setTooltip))
+                            setBlock = $"\n\n$item_seteffect (<color=orange>4</color> $item_parts):<color=orange>{statusEffect.m_name}</color>\n{setTooltip}";
+                        else if (!string.IsNullOrEmpty(statusEffect.m_name))
+                            setBlock = $"\n\n$item_seteffect (<color=orange>4</color> $item_parts):<color=orange>{statusEffect.m_name}</color>";
+                    }
+                    continue;
+                }
+
+                if (statusEffect != null && item.m_shared.m_setStatusEffect == statusEffect && tooltip.Contains("$item_seteffect"))
+                    continue;
+
+                var label = !string.IsNullOrEmpty(statusEffect?.m_name) ? statusEffect.m_name : effect.EffectName;
+                if (string.IsNullOrEmpty(label))
+                    continue;
+
+                var line = $"\n$adventurebackpacks_effect: <color=orange>{label}</color>";
+                if (tooltip.Contains(line) || (label[0] == '$' && tooltip.Contains(label)))
+                    continue;
+
+                addedLines ??= new HashSet<string>(StringComparer.Ordinal);
+                if (!addedLines.Add(line))
+                    continue;
+
+                buffLines.Append(line);
             }
 
-            return required;
+            if (buffLines.Length > 0)
+                tooltip = InsertAfterLastLine(tooltip, buffLines.ToString(), "$se_max_carryweight", "$inventory_dmgmod", "$item_armor", "$adventurebackpacks_contents_weight", "$item_weight");
+
+            if (setBlock != null)
+                tooltip += setBlock;
+        }
+
+        private static bool HasDamageModifierLine(string text, string damageTypeToken)
+        {
+            var searchStart = 0;
+            while (searchStart < text.Length)
+            {
+                var modIndex = text.IndexOf("$inventory_dmgmod", searchStart, StringComparison.Ordinal);
+                if (modIndex < 0)
+                    return false;
+
+                var endOfLine = text.IndexOf('\n', modIndex);
+                var lineLength = (endOfLine >= 0 ? endOfLine : text.Length) - modIndex;
+                if (text.IndexOf(damageTypeToken, modIndex, lineLength, StringComparison.Ordinal) >= 0)
+                    return true;
+
+                if (endOfLine < 0)
+                    return false;
+
+                searchStart = endOfLine + 1;
+            }
+
+            return false;
+        }
+
+        private static StatusEffect ResolveStatusEffect(EffectsBase effect)
+        {
+            var statusEffect = effect.GetStatusEffect();
+            if (statusEffect == null && ObjectDB.instance != null)
+            {
+                effect.LoadStatusEffect();
+                statusEffect = effect.GetStatusEffect();
+            }
+            return statusEffect;
         }
 
         // Inserts text at the end of the first line holding one of the anchors, else appends it.
@@ -142,6 +260,22 @@ public class ItemDropPatches
             foreach (var anchor in anchors)
             {
                 var index = text.IndexOf(anchor, StringComparison.Ordinal);
+                if (index < 0)
+                    continue;
+
+                var endOfLine = text.IndexOf('\n', index);
+                return endOfLine >= 0 ? text.Insert(endOfLine, insert) : text + insert;
+            }
+
+            return text + insert;
+        }
+
+        // Inserts text at the end of the last line holding one of the anchors, else appends it.
+        private static string InsertAfterLastLine(string text, string insert, params string[] anchors)
+        {
+            foreach (var anchor in anchors)
+            {
+                var index = text.LastIndexOf(anchor, StringComparison.Ordinal);
                 if (index < 0)
                     continue;
 

@@ -7,6 +7,13 @@ namespace AdventureBackpacks.Assets.Items.BackpackItems;
 //Ashen cape base, heat resistance on top.
 internal class BackpackAshlands : BackpackItem
 {
+    internal const int FireResistanceQuality = 3;
+    internal static readonly HitData.DamageModPair FireResistanceMod = new()
+    {
+        m_type = HitData.DamageType.Fire,
+        m_modifier = HitData.DamageModifier.SlightlyResistant
+    };
+
     public BackpackAshlands(string assetName, string prefabName, string itemName) : base(assetName, prefabName, itemName)
     {
         RegisterConfigSettings();
@@ -71,13 +78,7 @@ internal class BackpackAshlands : BackpackItem
         statusEffect.m_addMaxCarryWeight = CarryBonus.Value * quality;
 
         //Keep it below Barley Wine (Resistant)
-        if (quality >= 3)
-        {
-            modifierList.Add(new HitData.DamageModPair
-            {
-                m_type = HitData.DamageType.Fire,
-                m_modifier = HitData.DamageModifier.SlightlyResistant
-            });
-        }
+        if (quality >= FireResistanceQuality)
+            modifierList.Add(FireResistanceMod);
     }
 }
