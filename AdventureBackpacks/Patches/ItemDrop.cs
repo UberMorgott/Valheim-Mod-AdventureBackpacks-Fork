@@ -23,6 +23,9 @@ public class ItemDropPatches
     {
         // Vanilla returns item weight scaled by stack and quality. A backpack additionally carries the
         // weight of its own inventory, so we only need the result - no IL rewriting required.
+        // Run after EpicLoot's Weightless/ReduceWeight postfixes so only the backpack's own weight is reduced, never its contents.
+        [HarmonyPriority(Priority.Last)]
+        [HarmonyAfter("randyknapp.mods.epicloot")]
         static void Postfix(ItemDrop.ItemData __instance, ref float __result)
         {
             if (__instance?.m_shared == null || string.IsNullOrEmpty(__instance.m_shared.m_name))
